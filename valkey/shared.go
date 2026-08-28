@@ -145,9 +145,21 @@ func applyDialer(opts *valkey.ClientOption, vuState *lib.State) {
 			if err != nil {
 				return nil, err
 			}
-			tlsConn := tls.Client(rawConn, config)
+
+			host, _, splitErr := net.SplitHostPort(addr)
+			if splitErr != nil {
+				host = addr
+			}
+
+			perConnTLS := config.Clone()
+
+			perConnTLS.ServerName = host
+
+			tlsConn := tls.Client(rawConn, perConnTLS)
 			if err := tlsConn.HandshakeContext(ctx); err != nil {
-				rawConn.Close()
+				if closeErr := rawConn.Close(); closeErr != nil {
+					return nil, fmt.Errorf("close after TLS handshake: %w", closeErr)
+				}
 				return nil, err
 			}
 			return tlsConn, nil
